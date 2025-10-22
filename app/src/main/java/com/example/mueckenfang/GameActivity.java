@@ -33,25 +33,30 @@ public class GameActivity extends AppCompatActivity {
 
     private CountDownTimer roundTimer;
 
-    private final Runnable moveTask = new Runnable()
-    {
-        @Override public void run()
-        {
+    private final Runnable moveTask = new Runnable() {
+        @Override public void run() {
             moveMosquitoRandom();
             handler.postDelayed(this, MOVE_INTERVAL_MS);
         }
     };
 
+    private String playerName = "Player";
+
     @Override
-    protected void onCreate(Bundle savedInstanceState)
-    {
+    protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_game);
 
-        root = findViewById(R.id.gameRoot);
+        String extra = getIntent().getStringExtra("PLAYER_NAME");
+        if (extra != null && !extra.trim().isEmpty()) playerName = extra.trim();
 
+        root = findViewById(R.id.gameRoot);
         textScore = findViewById(R.id.textScore);
-        textTime = findViewById(R.id.textTime);
+        textTime  = findViewById(R.id.textTime);
+
+        // Initial anzeigen
+        textScore.setText("Score: 0");
+        textTime.setText("Zeit: 30");
 
         // Zurück-Button
         MaterialButton back = findViewById(R.id.buttonBack);
@@ -62,9 +67,9 @@ public class GameActivity extends AppCompatActivity {
             Insets sys = insets.getInsets(
                     WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.displayCutout());
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) back.getLayoutParams();
-            int extra = dp(16);
-            lp.leftMargin = sys.left + extra;
-            lp.topMargin  = sys.top  + extra;
+            int extraPad = dp(16);
+            lp.leftMargin = sys.left + extraPad;
+            lp.topMargin  = sys.top  + extraPad;
             back.setLayoutParams(lp);
             return insets;
         });
@@ -78,16 +83,17 @@ public class GameActivity extends AppCompatActivity {
     }
 
     @Override
-    protected void onPause()
-    {
+    protected void onPause() {
         super.onPause();
         handler.removeCallbacks(moveTask);
-        if (roundTimer != null) roundTimer.cancel();
+        if (roundTimer != null) {
+            roundTimer.cancel();
+            roundTimer = null;
+        }
     }
 
     @Override
-    protected void onResume()
-    {
+    protected void onResume() {
         super.onResume();
         if (mosquito != null) {
             handler.postDelayed(moveTask, MOVE_INTERVAL_MS);
@@ -97,8 +103,7 @@ public class GameActivity extends AppCompatActivity {
 
     // --- Spiellogik ---
 
-    private void addMosquito()
-    {
+    private void addMosquito() {
         mosquito = new ImageView(this);
         mosquito.setImageResource(R.drawable.mosquito);
 
@@ -115,13 +120,11 @@ public class GameActivity extends AppCompatActivity {
         root.addView(mosquito);
     }
 
-    private void moveMosquitoRandom()
-    {
+    private void moveMosquitoRandom() {
         if (root.getWidth() == 0 ||
                 root.getHeight() == 0 ||
                 mosquito.getWidth() == 0 ||
-                mosquito.getHeight() == 0)
-        {
+                mosquito.getHeight() == 0) {
             root.post(this::moveMosquitoRandom);
             return;
         }
@@ -136,8 +139,13 @@ public class GameActivity extends AppCompatActivity {
         mosquito.setY(y);
     }
 
-    private void startRoundTimer()
-    {
+    private void startRoundTimer() {
+        // Bestehenden Timer stoppen, dann neu starten
+        if (roundTimer != null) {
+            roundTimer.cancel();
+            roundTimer = null;
+        }
+
         roundTimer = new CountDownTimer(30_000, 1000) {
             public void onTick(long millisUntilFinished) {
                 int seconds = (int) (millisUntilFinished / 1000);
@@ -148,12 +156,13 @@ public class GameActivity extends AppCompatActivity {
                 handler.removeCallbacks(moveTask);
                 showGameOverDialog();
             }
-        }
-        .start();
+        }.start();
     }
 
-    private void showGameOverDialog()
-    {
+    // Score speichern + Dialog
+    private void showGameOverDialog() {
+        new HighscoreStore(this).addScore(playerName, score);
+
         new AlertDialog.Builder(this)
                 .setTitle("Game Over")
                 .setMessage("Dein Score: " + score)
@@ -163,16 +172,17 @@ public class GameActivity extends AppCompatActivity {
                 .show();
     }
 
-    private void restartGame()
-    {
+    private void restartGame() {
         score = 0;
         textScore.setText("Score: 0");
-        startRoundTimer();
+        textTime.setText("Zeit: 30");
+
+        handler.removeCallbacks(moveTask);
         handler.postDelayed(moveTask, MOVE_INTERVAL_MS);
+        startRoundTimer();
     }
 
-    private int dp(int dp)
-    {
+    private int dp(int dp) {
         return (int) TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, dp, getResources().getDisplayMetrics());
     }
